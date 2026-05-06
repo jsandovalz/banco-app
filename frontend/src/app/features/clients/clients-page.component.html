@@ -1,0 +1,67 @@
+<h2>Clientes</h2>
+
+@if (error()) {
+    <div class="error-msg">
+        @for (line of error().split('\n'); track line) {
+            @if (line.trim()) {
+                <div class="error-line">
+                    <span class="bullet">—</span> {{ line }}
+                </div>
+            }
+        }
+    </div>
+}
+<div class="success-msg" *ngIf="ok()">{{ ok() }}</div>
+
+<div class="toolbar">
+    <input type="text" placeholder="Buscar..." [(ngModel)]="filter" />
+    <button class="btn-primary" (click)="new()">Nuevo</button>
+</div>
+
+<div class="card" *ngIf="form()">
+    <h3>{{ form()!.id ? 'Editar' : 'Nuevo' }} Cliente</h3>
+    <form (ngSubmit)="save()" #f="ngForm">
+    <div class="form-grid">
+        <label>Nombre <input name="name" [(ngModel)]="form()!.name" required /></label>
+        <label>Identificacion <input name="identification" [(ngModel)]="form()!.identification" required /></label>
+        <label>Genero
+        <select name="gender" [(ngModel)]="form()!.gender" required>
+            <option value="M">M</option><option value="F">F</option><option value="O">O</option>
+        </select>
+        </label>
+        <label>Edad <input type="number" name="age" [(ngModel)]="form()!.age" required min="0" /></label>
+        <label>Direccion <input name="address" [(ngModel)]="form()!.address" required /></label>
+        <label>Telefono <input name="phone" [(ngModel)]="form()!.phone" required /></label>
+        <label>Cliente ID <input name="clientId" [(ngModel)]="form()!.clientId" required /></label>
+        <label>Contrasena <input type="password" name="password" [(ngModel)]="form()!.password" required /></label>
+        <label>Estado
+        <select name="status" [(ngModel)]="form()!.status">
+            <option [ngValue]="true">Activo</option><option [ngValue]="false">Inactivo</option>
+        </select>
+        </label>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;">
+        <button class="btn-primary" type="submit">Guardar</button>
+        <button class="btn-secondary" type="button" (click)="cancel()">Cancelar</button>
+    </div>
+    </form>
+</div>
+
+<div class="card">
+    <table>
+    <thead>
+        <tr><th>Cliente ID</th><th>Nombre</th><th>Identificacion</th><th>Telefono</th><th>Estado</th><th></th></tr>
+    </thead>
+    <tbody>
+        <tr *ngFor="let c of filters()">
+        <td>{{ c.clientId }}</td><td>{{ c.name }}</td><td>{{ c.identification }}</td>
+        <td>{{ c.phone }}</td><td>{{ c.status ? 'Activo' : 'Inactivo' }}</td>
+        <td>
+            <button class="btn-secondary" (click)="edit(c)">Editar</button>
+            <button class="btn-danger" (click)="delete(c)">Eliminar</button>
+        </td>
+        </tr>
+        <tr *ngIf="!filters().length"><td colspan="6" class="muted">Sin registros</td></tr>
+    </tbody>
+    </table>
+</div>

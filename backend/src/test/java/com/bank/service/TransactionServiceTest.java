@@ -1,0 +1,148 @@
+package com.bank.service;
+
+import com.bank.config.BankProperties;
+import com.bank.dto.TransactionRequestDTO;
+import com.bank.entity.*;
+import com.bank.exception.BalanceNotFoundException;
+import com.bank.exception.DailyLimitExceededException;
+import com.bank.mapper.TransactionMapper;
+import com.bank.repository.AccountRepository;
+import com.bank.repository.TransactionRepository;
+import com.bank.service.impl.TransactionServiceImpl;
+import com.bank.strategy.DepositStrategy;
+import com.bank.strategy.TransactionStrategyFactory;
+import com.bank.strategy.WithdrawStrategy;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("TransactionServiceImpl")
+public class TransactionServiceTest {
+
+    @Mock
+    private TransactionRepository transactionRepository;
+
+    @Mock
+    private AccountRepository accountRepository;
+
+    @Mock
+    private TransactionMapper transactionMapper;
+
+    private TransactionServiceImpl service;
+    private BankProperties props;
+
+    @BeforeEach
+    void setup() {
+        props = new BankProperties(new java.math.BigDecimal("1000.00"));
+        DepositStrategy deposit = new DepositStrategy();
+        WithdrawStrategy withdraw = new WithdrawStrategy(props, transactionRepository);
+        TransactionStrategyFactory factory = new TransactionStrategyFactory(List.of(deposit, withdraw));
+
+        service = new TransactionServiceImpl(transactionRepository, accountRepository, transactionMapper, factory);
+    }
+
+    private Account accountWithBalance(BigDecimal balance) {
+        Client client = Client.builder()
+                .clientId("C1")
+                .name("Test Client")
+                .password("xxxx")
+                .status(true)
+                .gender("M")
+                .age(30)
+                .identification("1234567890")
+                .address("Test Address")
+                .phone("123456789")
+                .build();
+        return Account.builder()
+                .id(1L)
+                .accountNumber("478758")
+                .accountType(AccountType.AHORRO)
+                .initialBalance(balance)
+                .availableBalance(balance)
+                .status(true)
+                .client(client)
+                .build();
+    }
+
+
+    @Test
+    @DisplayName("RETIRO con saldo cero lanza BalanceNotFoundException")
+    void must_throw_when_balance_exceeds_available_balance_when_balance_zero() {
+        Account account = accountWithBalance(BigDecimal.ZERO);
+                when(accountRepository.findByAccountNumber("478758")).thenReturn(Optional.of(account));
+
+        TransactionRequestDTO requestDTO = new TransactionRequestDTO("478758", TransactionType.RETIRO,
+                new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> service.register(requestDTO))
+                .isInstanceOf(BalanceNotFoundException.class)
+                .hasMessageContaining("Saldo no disponible");
+    }
+
+    @Test
+    @DisplayName("RETIRO que sobrepasa el cupo diario lanza DailyLimitExceededException")
+    void must_throw_when_withdraw_exceeds_daily_limit() {
+
+        Account account = accountWithBalance(new BigDecimal("5000.00"));
+        when(accountRepository.findByAccountNumber("478758")).thenReturn(Optional.of(account));
+        when(transactionRepository.sumDailyTransactions(eq("478758"), eq(TransactionType.RETIRO),
+                        any(LocalDateTime.class),any(LocalDateTime.class)))
+                        .thenReturn(new BigDecimal("950.00"));
+
+        TransactionRequestDTO requestDTO = new TransactionRequestDTO("478758", TransactionType.RETIRO,
+                new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> service.register(requestDTO))
+                .isInstanceOf(DailyLimitExceededException.class)
+                .hasMessageContaining("Cupo diario Excedido");
+
+    }
+    @Test
+    @DisplayName("DEPOSITO suma el monto al saldo disponible de la cuenta")
+    void deposit_should_add_to_balance() {
+        Account account = accountWithBalance(new BigDecimal("100.00"));
+        when(accountRepository.findByAccountNumber("225487")).thenReturn(Optional.of(account));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+
+        TransactionRequestDTO requestDTO = new TransactionRequestDTO("225487", TransactionType.DEPOSITO,
+                new BigDecimal("600"));
+
+        service.register(requestDTO);
+
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("700.00");
+    }
+
+    @Test
+    @DisplayName("RETIRO valido descuenta el monto del saldo disponible de la cuenta")
+    void withdraw_should_subtract_from_balance() {
+        Account account = accountWithBalance(new BigDecimal("2000.00"));
+        when(accountRepository.findByAccountNumber("478758")).thenReturn(Optional.of(account));
+        when(transactionRepository.sumDailyTransactions(any(), any(), any(), any()))
+                .thenReturn(BigDecimal.ZERO);
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TransactionRequestDTO requestDTO = new TransactionRequestDTO("478758", TransactionType.RETIRO,
+                new BigDecimal("575"));
+
+        service.register(requestDTO);
+
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("1425.00");
+    }
+
+}

@@ -1,0 +1,53 @@
+<h2>Reportes - Estado de Cuenta</h2>
+<div class="error-msg" *ngIf="error()">
+    @if (error()) {
+    <div class="error-msg">
+        @for (line of error().split('\n'); track line) {
+            @if (line.trim()) {
+                <div class="error-line">
+                    <span class="bullet">—</span> {{ line }}
+                </div>
+            }
+        }
+    </div>
+}
+</div>
+
+<div class="card">
+    <div class="form-grid">
+    <label>Cliente ID <input [(ngModel)]="clientId" /></label>
+    <label>Desde <input type="date" [(ngModel)]="from" /></label>
+    <label>Hasta <input type="date" [(ngModel)]="to" /></label>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;">
+    <button class="btn-primary" (click)="generate()">Generar</button>
+    <button class="btn-secondary" (click)="downloadPdf()" [disabled]="!data()">Descargar PDF</button>
+    </div>
+</div>
+
+<div class="card" *ngIf="data() as d">
+    <h3>Resumen</h3>
+    <p><strong>Cliente:</strong> {{ d.report.client }}</p>
+    <p><strong>Periodo:</strong> {{ d.report.from }} - {{ d.report.to }}</p>
+    <p><strong>Creditos:</strong> {{ d.report.totalCredits | number:'1.2-2' }}
+        <strong>Debitos:</strong> {{ d.report.totalDebits | number:'1.2-2' }}</p>
+
+    <table>
+    <thead>
+        <tr><th>Fecha</th><th>Cliente</th><th>Cuenta</th><th>Tipo</th><th>Saldo Inicial</th><th>Estado</th><th>Movimiento</th><th>Saldo Disp.</th></tr>
+    </thead>
+    <tbody>
+        <tr *ngFor="let transac of d.report.transactions">
+        <td>{{ transac.date | date:'short' }}</td>
+        <td>{{ transac.client }}</td>
+        <td>{{ transac.accountNumber }}</td>
+        <td>{{ transac.accountType }}</td>
+        <td>{{ transac.initialBalance | number:'1.2-2' }}</td>
+        <td>{{ transac.status ? 'True' : 'False' }}</td>
+        <td>{{ transac.amount | number:'1.2-2' }}</td>
+        <td>{{ transac.balance | number:'1.2-2' }}</td>
+        </tr>
+        <tr *ngIf="!d.report.transactions.length"><td colspan="8" class="muted">Sin movimientos</td></tr>
+    </tbody>
+    </table>
+</div>
